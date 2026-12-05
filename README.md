@@ -1,3 +1,5 @@
+![polimath_hero_POLIMATH](assets/polimath_hero_POLIMATH.jpeg)
+
 # Polimath File Copy
 
 A free, open-source desktop file copy and move utility for Windows, Linux and macOS. It is built for sources and targets that may be **remote or synced**: Synology Drive, Dropbox, OneDrive, mapped drives, and shares over a VPN.
