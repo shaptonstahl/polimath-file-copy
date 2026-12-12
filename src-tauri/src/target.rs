@@ -79,10 +79,10 @@ pub fn lookup(dests: &[PathBuf], list_threshold: usize) -> (Lookup, LookupStats,
                 Err(e) if e.kind() == io::ErrorKind::NotFound => {
                     // Older macOS: an iCloud file that isn't downloaded shows up
                     // only as a hidden `.Name.icloud` stand-in.
-                    if crate::platform::environment().icloud_stubs {
-                        if let Some(st) = stub_stat(f) {
-                            found.insert(f.clone(), st);
-                        }
+                    if crate::platform::environment().icloud_stubs
+                        && let Some(st) = stub_stat(f)
+                    {
+                        found.insert(f.clone(), st);
                     }
                 }
                 Err(e) => errors.push(format!("{}: {e}", f.display())),

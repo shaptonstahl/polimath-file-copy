@@ -28,8 +28,8 @@ pub fn write_preview_log(
         parallel: None,
         os: os_text(),
     };
-    let (path, file) =
-        joblog::create(dir, &info).map_err(|e| format!("Could not create a log in {}: {e}", dir.display()))?;
+    let (path, file) = joblog::create(dir, &info)
+        .map_err(|e| format!("Could not create a log in {}: {e}", dir.display()))?;
     let out = outcome::preview(plan, options.operation);
     joblog::write_body(&file, plan, options.operation, None, started, &out.message)
         .map_err(|e| format!("The log {} is incomplete: {e}", path.display()))?;
@@ -80,7 +80,9 @@ impl RunJob<'_> {
                 os: self.os.clone(),
             };
             joblog::create(dir, &info)
-                .map_err(|e| log_error = Some(format!("Could not create a log in {}: {e}", dir.display())))
+                .map_err(|e| {
+                    log_error = Some(format!("Could not create a log in {}: {e}", dir.display()))
+                })
                 .ok()
         });
 
@@ -95,14 +97,22 @@ impl RunJob<'_> {
             .iter()
             .map(|&n| {
                 let it = &plan.items[n];
-                Job { source: it.source.clone(), dest: it.dest.clone(), rename_only: it.rename_only }
+                Job {
+                    source: it.source.clone(),
+                    dest: it.dest.clone(),
+                    rename_only: it.rename_only,
+                }
             })
             .collect();
         let results: Mutex<Vec<ItemResult>> = Mutex::new(
             plan.items
                 .iter()
                 .map(|i| {
-                    if matches!(i.action, Action::Skip { .. }) { ItemResult::Skipped } else { ItemResult::NotAttempted }
+                    if matches!(i.action, Action::Skip { .. }) {
+                        ItemResult::Skipped
+                    } else {
+                        ItemResult::NotAttempted
+                    }
                 })
                 .collect(),
         );
@@ -162,27 +172,50 @@ mod tests {
         fs::write(src.join("Docs/new.txt"), b"new").unwrap();
         fs::write(src.join("Docs/same.txt"), b"same").unwrap();
         fs::write(dst.join("Docs/same.txt"), b"same").unwrap();
-        Setup { _root: root, src, dst, logs }
+        Setup {
+            _root: root,
+            src,
+            dst,
+            logs,
+        }
     }
 
     fn data_rows(text: &str) -> Vec<String> {
-        text.lines().filter(|l| !l.starts_with('#')).skip(1).map(str::to_owned).collect()
+        text.lines()
+            .filter(|l| !l.starts_with('#'))
+            .skip(1)
+            .map(str::to_owned)
+            .collect()
     }
 
     #[test]
     fn preview_then_run_with_logs() {
         let s = setup();
         let sources = vec![s.src.join("Docs")];
-        let options = PlanOptions { rule: OverwriteRule::Never, ..Default::default() };
+        let options = PlanOptions {
+            rule: OverwriteRule::Never,
+            ..Default::default()
+        };
         let plan = planner::build_plan(&sources, &s.dst, &options);
 
         // Preview log.
-        let p = write_preview_log(&s.logs, &sources, &s.dst, &options, &plan, Local::now()).unwrap();
-        assert!(p.file_name().unwrap().to_string_lossy().ends_with("_copy_preview.log"));
+        let p =
+            write_preview_log(&s.logs, &sources, &s.dst, &options, &plan, Local::now()).unwrap();
+        assert!(
+            p.file_name()
+                .unwrap()
+                .to_string_lossy()
+                .ends_with("_copy_preview.log")
+        );
         let text = fs::read_to_string(&p).unwrap();
-        assert!(text.contains("PREVIEW ONLY - no action was taken. 1 file would copy; 1 file would be skipped."));
+        assert!(text.contains(
+            "PREVIEW ONLY - no action was taken. 1 file would copy; 1 file would be skipped."
+        ));
         assert_eq!(data_rows(&text).len(), 2);
-        assert!(!s.dst.join("Docs/new.txt").exists(), "preview must not copy");
+        assert!(
+            !s.dst.join("Docs/new.txt").exists(),
+            "preview must not copy"
+        );
 
         // Run log.
         let job = RunJob {
@@ -204,8 +237,14 @@ mod tests {
         assert!(!log.to_string_lossy().contains("preview"));
         let text = fs::read_to_string(&log).unwrap();
         let rows = data_rows(&text);
-        assert!(rows.iter().any(|r| r.contains("\tcreate\t") && r.contains("\tcopied\t")));
-        assert!(rows.iter().any(|r| r.contains("\tskip\t") && r.contains("\tskipped\t")));
+        assert!(
+            rows.iter()
+                .any(|r| r.contains("\tcreate\t") && r.contains("\tcopied\t"))
+        );
+        assert!(
+            rows.iter()
+                .any(|r| r.contains("\tskip\t") && r.contains("\tskipped\t"))
+        );
         assert!(text.contains("# Result: SUCCESS - 1 of 1 file copied."));
     }
 
@@ -213,7 +252,10 @@ mod tests {
     fn failed_start_and_unwritable_log_are_reported() {
         let s = setup();
         let sources = vec![s.src.join("Docs")];
-        let options = PlanOptions { operation: Operation::Move, ..Default::default() };
+        let options = PlanOptions {
+            operation: Operation::Move,
+            ..Default::default()
+        };
         let plan = planner::build_plan(&sources, &s.dst, &options);
         // A file where the log folder should be makes the log impossible.
         let blocker = s.logs.clone();

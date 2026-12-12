@@ -120,7 +120,11 @@ pub fn stat(path: &Path) -> io::Result<Stat> {
         return fs::metadata(path).map(|md| from_std(&md));
     }
 
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     // SAFETY: `wide` is NUL-terminated and `data` is a valid out-pointer.
     let data = unsafe {
         let mut data: WIN32_FIND_DATAW = std::mem::zeroed();
@@ -225,11 +229,17 @@ mod tests {
     #[test]
     fn icloud_stub_names() {
         use std::ffi::OsStr;
-        assert_eq!(icloud_stub_real_name(OsStr::new(".Report.pdf.icloud")).unwrap(), "Report.pdf");
+        assert_eq!(
+            icloud_stub_real_name(OsStr::new(".Report.pdf.icloud")).unwrap(),
+            "Report.pdf"
+        );
         assert_eq!(icloud_stub_real_name(OsStr::new(".a.icloud")).unwrap(), "a");
         assert!(icloud_stub_real_name(OsStr::new("Report.pdf.icloud")).is_none());
         assert!(icloud_stub_real_name(OsStr::new("..icloud")).is_none());
-        assert_eq!(icloud_stub_name(OsStr::new("Report.pdf")), ".Report.pdf.icloud");
+        assert_eq!(
+            icloud_stub_name(OsStr::new("Report.pdf")),
+            ".Report.pdf.icloud"
+        );
     }
 
     #[test]

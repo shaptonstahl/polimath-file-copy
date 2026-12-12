@@ -9,7 +9,10 @@ use std::path::PathBuf;
 
 fn main() {
     let env = platform::environment();
-    println!("OS: {} {} (cloud detection: {})", env.os, env.version, env.cloud_detection);
+    println!(
+        "OS: {} {} (cloud detection: {})",
+        env.os, env.version, env.cloud_detection
+    );
     for arg in std::env::args().skip(1) {
         let dir = PathBuf::from(&arg);
         let root = platform::sync_root(&dir);
@@ -34,10 +37,18 @@ fn main() {
             r.files.len() - cloud
         );
         if let Some(f) = r.files.iter().find(|f| f.meta.cloud_only) {
-            println!("  e.g. cloud-only: {} ({} bytes)", f.rel_path.display(), f.meta.size);
+            println!(
+                "  e.g. cloud-only: {} ({} bytes)",
+                f.rel_path.display(),
+                f.meta.size
+            );
         }
         if let Some(f) = r.files.iter().find(|f| !f.meta.cloud_only) {
-            println!("  e.g. local:      {} ({} bytes)", f.rel_path.display(), f.meta.size);
+            println!(
+                "  e.g. local:      {} ({} bytes)",
+                f.rel_path.display(),
+                f.meta.size
+            );
         }
     }
 }

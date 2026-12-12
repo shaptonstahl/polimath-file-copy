@@ -37,7 +37,9 @@ impl Settings {
     }
 
     pub fn effective_log_dir(&self, default: &Path) -> PathBuf {
-        self.log_dir.clone().unwrap_or_else(|| default.to_path_buf())
+        self.log_dir
+            .clone()
+            .unwrap_or_else(|| default.to_path_buf())
     }
 }
 
@@ -50,11 +52,20 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let f = d.path().join("cfg/settings.json");
         assert_eq!(Settings::load(&f), Settings::default());
-        let s = Settings { log_enabled: true, log_dir: Some(d.path().join("logs")) };
+        let s = Settings {
+            log_enabled: true,
+            log_dir: Some(d.path().join("logs")),
+        };
         s.save(&f).unwrap();
         assert_eq!(Settings::load(&f), s);
-        assert_eq!(s.effective_log_dir(Path::new("/default")), d.path().join("logs"));
-        assert_eq!(Settings::default().effective_log_dir(Path::new("/default")), PathBuf::from("/default"));
+        assert_eq!(
+            s.effective_log_dir(Path::new("/default")),
+            d.path().join("logs")
+        );
+        assert_eq!(
+            Settings::default().effective_log_dir(Path::new("/default")),
+            PathBuf::from("/default")
+        );
     }
 
     #[test]

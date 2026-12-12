@@ -21,7 +21,15 @@ const LIBRARY_EXTS: &[&str] = &[
 
 /// Folder names of common sync clients, used only where the OS can't detect
 /// placeholders for us.
-const SYNC_NAMES: &[&str] = &["dropbox", "onedrive", "synologydrive", "icloud", "pcloud", "nextcloud", "box"];
+const SYNC_NAMES: &[&str] = &[
+    "dropbox",
+    "onedrive",
+    "synologydrive",
+    "icloud",
+    "pcloud",
+    "nextcloud",
+    "box",
+];
 
 fn library_component(p: &Path) -> Option<String> {
     p.components().find_map(|c| match c {
@@ -38,7 +46,9 @@ fn looks_like_sync_folder(p: &Path) -> bool {
     p.components().any(|c| match c {
         Component::Normal(s) => {
             let s = s.to_string_lossy().to_ascii_lowercase();
-            SYNC_NAMES.iter().any(|n| s == *n || s.starts_with(&format!("{n} ")) || s.starts_with(&format!("{n}-")))
+            SYNC_NAMES.iter().any(|n| {
+                s == *n || s.starts_with(&format!("{n} ")) || s.starts_with(&format!("{n}-"))
+            })
         }
         _ => false,
     })
@@ -52,7 +62,11 @@ pub fn fmt_bytes(n: u64) -> String {
         v /= 1024.0;
         i += 1;
     }
-    if i == 0 { format!("{n} B") } else { format!("{v:.1} {}", U[i]) }
+    if i == 0 {
+        format!("{n} B")
+    } else {
+        format!("{v:.1} {}", U[i])
+    }
 }
 
 fn plural(n: usize, one: &str, many: &str) -> String {
@@ -61,8 +75,20 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 
 /// Warnings from the chosen paths alone (cheap; no scanning). Shown before
 /// Preview and refreshed whenever sources, target, operation or engine change.
-pub fn check_paths(sources: &[PathBuf], target: Option<&Path>, op: Operation, rclone: bool) -> Vec<Warning> {
-    check_paths_with(sources, target, op, rclone, platform::environment(), &platform::sync_root)
+pub fn check_paths(
+    sources: &[PathBuf],
+    target: Option<&Path>,
+    op: Operation,
+    rclone: bool,
+) -> Vec<Warning> {
+    check_paths_with(
+        sources,
+        target,
+        op,
+        rclone,
+        platform::environment(),
+        &platform::sync_root,
+    )
 }
 
 pub fn check_paths_with(
@@ -100,14 +126,25 @@ pub fn check_paths_with(
 
     // Look up the folder, never the file itself (see platform::sync_root).
     let is_dir = |p: &Path| crate::meta::stat(p).is_ok_and(|s| s.kind == crate::meta::Kind::Dir);
-    let root_of = |p: &Path| roots(if is_dir(p) { p } else { p.parent().unwrap_or(p) });
-    let source_roots: Vec<(PathBuf, Option<SyncRoot>)> = sources.iter().map(|s| (s.clone(), root_of(s))).collect();
-    let target_root = target.and_then(|t| roots(t));
+    let root_of = |p: &Path| {
+        roots(if is_dir(p) {
+            p
+        } else {
+            p.parent().unwrap_or(p)
+        })
+    };
+    let source_roots: Vec<(PathBuf, Option<SyncRoot>)> =
+        sources.iter().map(|s| (s.clone(), root_of(s))).collect();
+    let target_root = target.and_then(roots);
 
     // Older macOS iCloud Drive.
     if env.icloud_stubs {
-        let in_icloud = source_roots.iter().any(|(_, r)| r.as_ref().is_some_and(|r| r.provider == "iCloud Drive"))
-            || target_root.as_ref().is_some_and(|r| r.provider == "iCloud Drive");
+        let in_icloud = source_roots
+            .iter()
+            .any(|(_, r)| r.as_ref().is_some_and(|r| r.provider == "iCloud Drive"))
+            || target_root
+                .as_ref()
+                .is_some_and(|r| r.provider == "iCloud Drive");
         if in_icloud {
             w.push(Warning::new(
                 Level::Warn,
@@ -193,10 +230,10 @@ pub fn plan_warnings(
     let mut libraries: Vec<String> = Vec::new();
 
     for i in items {
-        if let Some(lib) = library_component(Path::new(&i.rel)) {
-            if !libraries.contains(&lib) {
-                libraries.push(lib);
-            }
+        if let Some(lib) = library_component(Path::new(&i.rel))
+            && !libraries.contains(&lib)
+        {
+            libraries.push(lib);
         }
         match skip_reason(i) {
             None => {
@@ -241,7 +278,11 @@ pub fn plan_warnings(
                  cloud-only sources\" to leave them.",
                 plural(downloads, "cloud-only file", "cloud-only files"),
                 fmt_bytes(download_bytes),
-                if opts.operation == Operation::Move { "moved" } else { "copied" },
+                if opts.operation == Operation::Move {
+                    "moved"
+                } else {
+                    "copied"
+                },
             ),
         ));
     }
@@ -253,7 +294,11 @@ pub fn plan_warnings(
                 "{} will be skipped because {} would download {it}. Turn off \"Skip cloud-only \
                  sources\" to include {it}.",
                 plural(cloud_skipped, "cloud-only file", "cloud-only files"),
-                if opts.operation == Operation::Move { "moving" } else { "copying" },
+                if opts.operation == Operation::Move {
+                    "moving"
+                } else {
+                    "copying"
+                },
                 it = if cloud_skipped == 1 { "it" } else { "them" },
             ),
         ));
@@ -294,7 +339,9 @@ pub fn plan_warnings(
         ));
     }
     if renamed > 0 {
-        let provider = target_root.map(|r| r.provider.as_str()).unwrap_or("the cloud folder");
+        let provider = target_root
+            .map(|r| r.provider.as_str())
+            .unwrap_or("the cloud folder");
         w.push(Warning::new(
             Level::Info,
             "cloud_rename",
@@ -327,37 +374,39 @@ pub fn plan_warnings(
         if opts.operation == Operation::Move {
             // Same-volume moves are renames and need no space.
             let parent = i.source.parent().unwrap_or(Path::new("")).to_path_buf();
-            let v = vol_cache.entry(parent.clone()).or_insert_with(|| platform::volume_id(&parent));
+            let v = vol_cache
+                .entry(parent.clone())
+                .or_insert_with(|| platform::volume_id(&parent));
             if v.is_some() && *v == target_vol {
                 continue;
             }
         }
         needed += i.src.size as i128 - i.dst.map(|d| d.size as i128).unwrap_or(0);
     }
-    if needed > 0 {
-        if let Some(free) = platform::free_space(target_dir) {
-            let needed = needed as u64;
-            if needed > free {
-                w.push(Warning::new(
-                    Level::Danger,
-                    "no_space",
-                    format!(
-                        "Not enough space at the target: about {} is needed and {} is free.",
-                        fmt_bytes(needed),
-                        fmt_bytes(free)
-                    ),
-                ));
-            } else if needed > free / 10 * 9 {
-                w.push(Warning::new(
-                    Level::Warn,
-                    "low_space",
-                    format!(
-                        "This will use most of the free space at the target ({} of {}).",
-                        fmt_bytes(needed),
-                        fmt_bytes(free)
-                    ),
-                ));
-            }
+    if needed > 0
+        && let Some(free) = platform::free_space(target_dir)
+    {
+        let needed = needed as u64;
+        if needed > free {
+            w.push(Warning::new(
+                Level::Danger,
+                "no_space",
+                format!(
+                    "Not enough space at the target: about {} is needed and {} is free.",
+                    fmt_bytes(needed),
+                    fmt_bytes(free)
+                ),
+            ));
+        } else if needed > free / 10 * 9 {
+            w.push(Warning::new(
+                Level::Warn,
+                "low_space",
+                format!(
+                    "This will use most of the free space at the target ({} of {}).",
+                    fmt_bytes(needed),
+                    fmt_bytes(free)
+                ),
+            ));
         }
     }
 
@@ -383,9 +432,15 @@ mod tests {
     fn fake_roots(p: &Path) -> Option<SyncRoot> {
         let s = p.to_string_lossy().replace('\\', "/");
         if s.contains("/Library/Mobile Documents") {
-            Some(SyncRoot { id: "icloud".into(), provider: "iCloud Drive".into() })
+            Some(SyncRoot {
+                id: "icloud".into(),
+                provider: "iCloud Drive".into(),
+            })
         } else if s.contains("/Dropbox") {
-            Some(SyncRoot { id: "dropbox".into(), provider: "Dropbox".into() })
+            Some(SyncRoot {
+                id: "dropbox".into(),
+                provider: "Dropbox".into(),
+            })
         } else {
             None
         }
@@ -398,7 +453,9 @@ mod tests {
     #[test]
     fn photos_library_is_danger() {
         let w = check_paths_with(
-            &[PathBuf::from("/Users/me/Pictures/Photos Library.photoslibrary")],
+            &[PathBuf::from(
+                "/Users/me/Pictures/Photos Library.photoslibrary",
+            )],
             Some(Path::new("/Volumes/Backup")),
             Operation::Copy,
             false,
@@ -411,30 +468,81 @@ mod tests {
 
     #[test]
     fn old_macos_icloud_warns_new_does_not() {
-        let src = [PathBuf::from("/Users/me/Library/Mobile Documents/com~apple~CloudDocs/Taxes")];
+        let src = [PathBuf::from(
+            "/Users/me/Library/Mobile Documents/com~apple~CloudDocs/Taxes",
+        )];
         let t = Some(Path::new("/Volumes/Backup"));
-        let old = check_paths_with(&src, t, Operation::Copy, false, &env("macos", 13), &fake_roots);
+        let old = check_paths_with(
+            &src,
+            t,
+            Operation::Copy,
+            false,
+            &env("macos", 13),
+            &fake_roots,
+        );
         assert!(codes(&old).contains(&"old_icloud_paths"));
-        let new = check_paths_with(&src, t, Operation::Copy, false, &env("macos", 14), &fake_roots);
+        let new = check_paths_with(
+            &src,
+            t,
+            Operation::Copy,
+            false,
+            &env("macos", 14),
+            &fake_roots,
+        );
         assert!(new.is_empty());
     }
 
     #[test]
     fn move_out_of_cloud_warns_but_within_does_not() {
         let src = [PathBuf::from("/Users/me/Dropbox/Docs")];
-        let out = check_paths_with(&src, Some(Path::new("/Users/me/Desktop")), Operation::Move, false, &env("windows", 10), &fake_roots);
+        let out = check_paths_with(
+            &src,
+            Some(Path::new("/Users/me/Desktop")),
+            Operation::Move,
+            false,
+            &env("windows", 10),
+            &fake_roots,
+        );
         assert_eq!(codes(&out), vec!["move_out_of_cloud"]);
-        let within = check_paths_with(&src, Some(Path::new("/Users/me/Dropbox/Archive")), Operation::Move, false, &env("windows", 10), &fake_roots);
+        let within = check_paths_with(
+            &src,
+            Some(Path::new("/Users/me/Dropbox/Archive")),
+            Operation::Move,
+            false,
+            &env("windows", 10),
+            &fake_roots,
+        );
         assert!(within.is_empty());
-        let copy = check_paths_with(&src, Some(Path::new("/Users/me/Desktop")), Operation::Copy, false, &env("windows", 10), &fake_roots);
+        let copy = check_paths_with(
+            &src,
+            Some(Path::new("/Users/me/Desktop")),
+            Operation::Copy,
+            false,
+            &env("windows", 10),
+            &fake_roots,
+        );
         assert!(copy.is_empty());
     }
 
     #[test]
     fn linux_sync_folder_and_rclone_on_mac() {
-        let w = check_paths_with(&[PathBuf::from("/home/me/Dropbox/x")], None, Operation::Copy, false, &env("linux", 0), &fake_roots);
+        let w = check_paths_with(
+            &[PathBuf::from("/home/me/Dropbox/x")],
+            None,
+            Operation::Copy,
+            false,
+            &env("linux", 0),
+            &fake_roots,
+        );
         assert!(codes(&w).contains(&"no_cloud_detection_path"));
-        let w = check_paths_with(&[PathBuf::from("/Users/me/x")], None, Operation::Copy, true, &env("macos", 15), &fake_roots);
+        let w = check_paths_with(
+            &[PathBuf::from("/Users/me/x")],
+            None,
+            Operation::Copy,
+            true,
+            &env("macos", 15),
+            &fake_roots,
+        );
         assert_eq!(codes(&w), vec!["rclone_mac_metadata"]);
     }
 
@@ -443,7 +551,11 @@ mod tests {
             source: PathBuf::from("/src").join(rel),
             dest: PathBuf::from("/dst").join(rel),
             rel: rel.into(),
-            src: FileMeta { size, mtime_ms: 0, cloud_only: cloud },
+            src: FileMeta {
+                size,
+                mtime_ms: 0,
+                cloud_only: cloud,
+            },
             dst: None,
             action,
             rename_only: false,
@@ -456,10 +568,20 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let items = vec![
             item("a", 10, true, Action::Create),
-            item("b", 10, true, Action::Skip { reason: "source is cloud-only; copying would download it".into() }),
+            item(
+                "b",
+                10,
+                true,
+                Action::Skip {
+                    reason: "source is cloud-only; copying would download it".into(),
+                },
+            ),
             item("Lib.photoslibrary/x", 1, false, Action::Create),
         ];
-        let opts = PlanOptions { skip_cloud_only: false, ..Default::default() };
+        let opts = PlanOptions {
+            skip_cloud_only: false,
+            ..Default::default()
+        };
         let w = plan_warnings(&items, &opts, d.path(), None);
         let c = codes(&w);
         assert!(c.contains(&"cloud_download"), "{c:?}");

@@ -74,7 +74,11 @@ fn log_dir(app: &AppHandle) -> PathBuf {
 }
 
 fn remember_log(app: &AppHandle, p: &Path) {
-    app.state::<AppState>().logs.lock().unwrap().insert(p.to_path_buf());
+    app.state::<AppState>()
+        .logs
+        .lock()
+        .unwrap()
+        .insert(p.to_path_buf());
 }
 
 // ---------- settings ----------
@@ -102,9 +106,15 @@ fn get_settings(app: AppHandle, state: State<'_, AppState>) -> SettingsView {
 }
 
 #[tauri::command]
-fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<SettingsView, String> {
+fn set_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    settings: Settings,
+) -> Result<SettingsView, String> {
     let file = settings_file(&app)?;
-    settings.save(&file).map_err(|e| format!("Could not save settings to {}: {e}", file.display()))?;
+    settings
+        .save(&file)
+        .map_err(|e| format!("Could not save settings to {}: {e}", file.display()))?;
     *state.settings.lock().unwrap() = settings.clone();
     Ok(settings_view(&app, &settings))
 }
@@ -127,7 +137,14 @@ async fn plan(app: AppHandle, req: PlanRequest) -> Result<Plan, String> {
         let started = Local::now();
         let mut plan = planner::build_plan(&req.sources, &req.target, &req.options);
         if let Some(dir) = dir {
-            match job::write_preview_log(&dir, &req.sources, &req.target, &req.options, &plan, started) {
+            match job::write_preview_log(
+                &dir,
+                &req.sources,
+                &req.target,
+                &req.options,
+                &plan,
+                started,
+            ) {
                 Ok(p) => plan.log_path = Some(p.display().to_string()),
                 Err(e) => plan.log_error = Some(e),
             }
@@ -194,7 +211,13 @@ fn execute(app: AppHandle, state: State<'_, AppState>, req: ExecuteRequest) -> R
     Ok(())
 }
 
-fn run_job(app: &AppHandle, pv: &Previewed, req: &ExecuteRequest, dir: Option<&Path>, cancel: &AtomicBool) -> Outcome {
+fn run_job(
+    app: &AppHandle,
+    pv: &Previewed,
+    req: &ExecuteRequest,
+    dir: Option<&Path>,
+    cancel: &AtomicBool,
+) -> Outcome {
     let engine_name = match req.engine {
         Engine::Native => "built-in",
         Engine::Rclone => "rclone",
@@ -253,7 +276,9 @@ fn open_log(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<
 #[tauri::command]
 fn reveal_log(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<(), String> {
     let p = known_log(&state, &path)?;
-    app.opener().reveal_item_in_dir(p).map_err(|e| e.to_string())
+    app.opener()
+        .reveal_item_in_dir(p)
+        .map_err(|e| e.to_string())
 }
 
 /// Open the configured log folder (creating it if needed).
@@ -285,7 +310,12 @@ struct CheckRequest {
 #[tauri::command]
 async fn check(req: CheckRequest) -> Vec<Warning> {
     tauri::async_runtime::spawn_blocking(move || {
-        guard::check_paths(&req.sources, req.target.as_deref(), req.operation, req.engine == Engine::Rclone)
+        guard::check_paths(
+            &req.sources,
+            req.target.as_deref(),
+            req.operation,
+            req.engine == Engine::Rclone,
+        )
     })
     .await
     .unwrap_or_default()
@@ -293,7 +323,10 @@ async fn check(req: CheckRequest) -> Vec<Warning> {
 
 #[tauri::command]
 async fn rclone_version() -> Option<String> {
-    tauri::async_runtime::spawn_blocking(rclone::version).await.ok().flatten()
+    tauri::async_runtime::spawn_blocking(rclone::version)
+        .await
+        .ok()
+        .flatten()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

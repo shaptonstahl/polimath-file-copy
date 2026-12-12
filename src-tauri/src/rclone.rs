@@ -31,7 +31,10 @@ pub fn find() -> Option<PathBuf> {
 pub fn version() -> Option<String> {
     let exe = find()?;
     let out = Command::new(exe).arg("version").output().ok()?;
-    String::from_utf8_lossy(&out.stdout).lines().next().map(str::to_owned)
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .next()
+        .map(str::to_owned)
 }
 
 pub struct Rclone {
@@ -43,7 +46,8 @@ pub struct Rclone {
 
 impl Rclone {
     pub fn start() -> Result<Self, String> {
-        let exe = find().ok_or("rclone not found. Install it from rclone.org or set RCLONE_PATH.")?;
+        let exe =
+            find().ok_or("rclone not found. Install it from rclone.org or set RCLONE_PATH.")?;
         let port = TcpListener::bind("127.0.0.1:0")
             .and_then(|l| l.local_addr())
             .map_err(|e| e.to_string())?
@@ -61,7 +65,9 @@ impl Rclone {
             child,
             base: format!("http://127.0.0.1:{port}"),
             auth: format!("Basic {}", base64(format!("{user}:{pass}").as_bytes())),
-            agent: ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(2)).build(),
+            agent: ureq::AgentBuilder::new()
+                .timeout_connect(Duration::from_secs(2))
+                .build(),
         };
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
@@ -96,7 +102,10 @@ impl Rclone {
         let split = |p: &Path| -> Result<(String, String), String> {
             let dir = p.parent().ok_or("path has no parent")?;
             let name = p.file_name().ok_or("path has no file name")?;
-            Ok((dir.to_string_lossy().into_owned(), name.to_string_lossy().into_owned()))
+            Ok((
+                dir.to_string_lossy().into_owned(),
+                name.to_string_lossy().into_owned(),
+            ))
         };
         let (src_fs, src_remote) = split(src)?;
         let (dst_fs, dst_remote) = split(dst)?;
@@ -144,7 +153,11 @@ fn base64(input: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(input.len().div_ceil(3) * 4);
     for chunk in input.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = (b[0] as u32) << 16 | (b[1] as u32) << 8 | b[2] as u32;
         for i in 0..4 {
             if i <= chunk.len() {

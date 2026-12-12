@@ -58,21 +58,39 @@ fn detect_environment() -> Environment {
                 .into(),
         ));
     }
-    Environment { os, version, major, icloud_stubs, cloud_detection, notes }
+    Environment {
+        os,
+        version,
+        major,
+        icloud_stubs,
+        cloud_detection,
+        notes,
+    }
 }
 
 fn os_version() -> Option<String> {
     #[cfg(target_os = "macos")]
     {
-        let out = std::process::Command::new("sw_vers").arg("-productVersion").output().ok()?;
+        let out = std::process::Command::new("sw_vers")
+            .arg("-productVersion")
+            .output()
+            .ok()?;
         Some(String::from_utf8_lossy(&out.stdout).trim().to_owned())
     }
     #[cfg(windows)]
     {
         // "Microsoft Windows [Version 10.0.26300.1234]"
-        let out = std::process::Command::new("cmd").args(["/c", "ver"]).output().ok()?;
+        let out = std::process::Command::new("cmd")
+            .args(["/c", "ver"])
+            .output()
+            .ok()?;
         let s = String::from_utf8_lossy(&out.stdout).into_owned();
-        let v = s.split("Version").nth(1)?.trim().trim_end_matches(']').trim();
+        let v = s
+            .split("Version")
+            .nth(1)?
+            .trim()
+            .trim_end_matches(']')
+            .trim();
         Some(v.to_owned())
     }
     #[cfg(not(any(windows, target_os = "macos")))]
@@ -96,7 +114,9 @@ pub type RootFn<'a> = &'a dyn Fn(&Path) -> Option<SyncRoot>;
 
 /// The nearest ancestor of `path` (including itself) that exists.
 pub fn nearest_existing(path: &Path) -> Option<PathBuf> {
-    path.ancestors().find(|a| crate::meta::stat(a).is_ok()).map(Path::to_path_buf)
+    path.ancestors()
+        .find(|a| crate::meta::stat(a).is_ok())
+        .map(Path::to_path_buf)
 }
 
 /// Which sync root contains `dir`. Pass a folder, not a file: on Windows the
@@ -108,7 +128,11 @@ pub fn sync_root(dir: &Path) -> Option<SyncRoot> {
         CF_SYNC_ROOT_INFO_STANDARD, CF_SYNC_ROOT_STANDARD_INFO, CfGetSyncRootInfoByPath,
     };
     let dir = nearest_existing(dir)?;
-    let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let wide: Vec<u16> = dir
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     // Large, 8-byte-aligned buffer: the struct ends in a variable-length identity blob.
     let mut buf = vec![0u64; 8192];
     let mut returned = 0u32;
@@ -127,11 +151,19 @@ pub fn sync_root(dir: &Path) -> Option<SyncRoot> {
     }
     // SAFETY: on success the buffer starts with a CF_SYNC_ROOT_STANDARD_INFO.
     let info = unsafe { &*(buf.as_ptr() as *const CF_SYNC_ROOT_STANDARD_INFO) };
-    let name_len = info.ProviderName.iter().position(|&c| c == 0).unwrap_or(256);
+    let name_len = info
+        .ProviderName
+        .iter()
+        .position(|&c| c == 0)
+        .unwrap_or(256);
     let provider = String::from_utf16_lossy(&info.ProviderName[..name_len]);
     Some(SyncRoot {
         id: format!("{}:{}", volume_of(&dir), info.SyncRootFileId),
-        provider: if provider.is_empty() { "cloud sync".into() } else { provider },
+        provider: if provider.is_empty() {
+            "cloud sync".into()
+        } else {
+            provider
+        },
     })
 }
 
@@ -139,7 +171,11 @@ pub fn sync_root(dir: &Path) -> Option<SyncRoot> {
 fn volume_of(path: &Path) -> String {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::GetVolumePathNameW;
-    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     let mut out = vec![0u16; 1024];
     // SAFETY: both buffers are valid; `out` length is passed.
     let ok = unsafe { GetVolumePathNameW(wide.as_ptr(), out.as_mut_ptr(), out.len() as u32) };
@@ -164,13 +200,19 @@ fn mac_sync_root(dir: &Path, home: &Path) -> Option<SyncRoot> {
     let mobile_docs = home.join("Library/Mobile Documents");
     for a in dir.ancestors() {
         if a == mobile_docs {
-            return Some(SyncRoot { id: a.display().to_string(), provider: "iCloud Drive".into() });
+            return Some(SyncRoot {
+                id: a.display().to_string(),
+                provider: "iCloud Drive".into(),
+            });
         }
         if a.parent() == Some(cloud_storage.as_path()) {
             let name = a.file_name()?.to_string_lossy();
             // Folder names look like "Dropbox", "OneDrive-Personal", "SynologyDrive-host".
             let provider = name.split('-').next().unwrap_or(&name).to_owned();
-            return Some(SyncRoot { id: a.display().to_string(), provider });
+            return Some(SyncRoot {
+                id: a.display().to_string(),
+                provider,
+            });
         }
     }
     None
@@ -204,11 +246,20 @@ pub fn free_space(path: &Path) -> Option<u64> {
     {
         use std::os::windows::ffi::OsStrExt;
         use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
-        let wide: Vec<u16> = dir.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+        let wide: Vec<u16> = dir
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
         let mut avail = 0u64;
         // SAFETY: valid NUL-terminated path and out-pointer; others may be null.
         let ok = unsafe {
-            GetDiskFreeSpaceExW(wide.as_ptr(), &mut avail, std::ptr::null_mut(), std::ptr::null_mut())
+            GetDiskFreeSpaceExW(
+                wide.as_ptr(),
+                &mut avail,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
         };
         (ok != 0).then_some(avail)
     }
@@ -255,7 +306,11 @@ mod tests {
     #[test]
     fn mac_roots_by_path() {
         let home = Path::new("/Users/me");
-        let r = mac_sync_root(Path::new("/Users/me/Library/CloudStorage/Dropbox/Photos"), home).unwrap();
+        let r = mac_sync_root(
+            Path::new("/Users/me/Library/CloudStorage/Dropbox/Photos"),
+            home,
+        )
+        .unwrap();
         assert_eq!(r.provider, "Dropbox");
         assert_eq!(r.id, "/Users/me/Library/CloudStorage/Dropbox");
         let r = mac_sync_root(
