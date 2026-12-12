@@ -18,16 +18,18 @@ pub fn expand_sources(paths: &[PathBuf]) -> ScanResult {
             Ok(st) => match st.kind {
                 Kind::File => {
                     let name = p.file_name().unwrap_or(p.as_os_str());
-                    out.files.push(source_file(p.clone(), Path::new(""), name, st.meta));
+                    out.files
+                        .push(source_file(p.clone(), Path::new(""), name, st.meta));
                 }
                 Kind::Dir => {
                     // A dropped folder is copied *into* the target, keeping its name.
                     let base = PathBuf::from(p.file_name().unwrap_or_default());
                     walk(p, &base, &mut out);
                 }
-                Kind::Other | Kind::ICloudStub => out
-                    .errors
-                    .push(format!("{}: symlinks and special files are not copied", p.display())),
+                Kind::Other | Kind::ICloudStub => out.errors.push(format!(
+                    "{}: symlinks and special files are not copied",
+                    p.display()
+                )),
             },
             Err(e) => out.errors.push(format!("{}: {e}", p.display())),
         }
@@ -38,14 +40,29 @@ pub fn expand_sources(paths: &[PathBuf]) -> ScanResult {
 /// Build a source entry, recognizing older-macOS iCloud stand-ins: the
 /// `.Name.icloud` file is listed under its real name, as cloud-only, with an
 /// unknown size.
-fn source_file(abs_path: PathBuf, rel_dir: &Path, name: &std::ffi::OsStr, mut meta: FileMeta) -> SourceFile {
+fn source_file(
+    abs_path: PathBuf,
+    rel_dir: &Path,
+    name: &std::ffi::OsStr,
+    mut meta: FileMeta,
+) -> SourceFile {
     match meta::icloud_stub_real_name(name) {
         Some(real) => {
             meta.cloud_only = true;
             meta.size = 0;
-            SourceFile { abs_path, rel_path: rel_dir.join(real), meta, icloud_stub: true }
+            SourceFile {
+                abs_path,
+                rel_path: rel_dir.join(real),
+                meta,
+                icloud_stub: true,
+            }
         }
-        None => SourceFile { abs_path, rel_path: rel_dir.join(name), meta, icloud_stub: false },
+        None => SourceFile {
+            abs_path,
+            rel_path: rel_dir.join(name),
+            meta,
+            icloud_stub: false,
+        },
     }
 }
 
@@ -69,11 +86,14 @@ fn walk(dir: &Path, rel: &Path, out: &mut ScanResult) {
         let child_rel = rel.join(entry.file_name());
         match meta::entry_stat(&entry) {
             Ok(st) => match st.kind {
-                Kind::File => out.files.push(source_file(path, rel, &entry.file_name(), st.meta)),
+                Kind::File => out
+                    .files
+                    .push(source_file(path, rel, &entry.file_name(), st.meta)),
                 Kind::Dir => walk(&path, &child_rel, out),
-                Kind::Other | Kind::ICloudStub => out
-                    .errors
-                    .push(format!("{}: symlinks and special files are not copied", path.display())),
+                Kind::Other | Kind::ICloudStub => out.errors.push(format!(
+                    "{}: symlinks and special files are not copied",
+                    path.display()
+                )),
             },
             Err(e) => out.errors.push(format!("{}: {e}", path.display())),
         }
@@ -99,7 +119,13 @@ mod tests {
         let mut rels: Vec<_> = r
             .files
             .iter()
-            .map(|f| (f.rel_path.to_string_lossy().replace('\\', "/"), f.icloud_stub, f.meta.cloud_only))
+            .map(|f| {
+                (
+                    f.rel_path.to_string_lossy().replace('\\', "/"),
+                    f.icloud_stub,
+                    f.meta.cloud_only,
+                )
+            })
             .collect();
         rels.sort();
         assert_eq!(

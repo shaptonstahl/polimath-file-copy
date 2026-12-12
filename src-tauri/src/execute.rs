@@ -54,38 +54,44 @@ pub fn run(
 
     std::thread::scope(|s| {
         for _ in 0..parallel.clamp(1, 32).min(total.max(1)) {
-            s.spawn(|| loop {
-                if cancel.load(Ordering::Relaxed) {
-                    break;
-                }
-                let i = next.fetch_add(1, Ordering::Relaxed);
-                let Some(job) = jobs.get(i) else { break };
-                let res = if job.rename_only {
-                    rename_only(&job.source, &job.dest)
-                } else {
-                    match op {
-                        Operation::Copy => engine.copy(&job.source, &job.dest),
-                        Operation::Move => engine.move_file(&job.source, &job.dest),
+            s.spawn(|| {
+                loop {
+                    if cancel.load(Ordering::Relaxed) {
+                        break;
                     }
-                };
-                match &res {
-                    Ok(()) => ok.fetch_add(1, Ordering::Relaxed),
-                    Err(_) => failed.fetch_add(1, Ordering::Relaxed),
-                };
-                on_progress(Progress {
-                    index: i,
-                    done: done.fetch_add(1, Ordering::Relaxed) + 1,
-                    total,
-                    source: job.source.clone(),
-                    error: res.err(),
-                });
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(job) = jobs.get(i) else { break };
+                    let res = if job.rename_only {
+                        rename_only(&job.source, &job.dest)
+                    } else {
+                        match op {
+                            Operation::Copy => engine.copy(&job.source, &job.dest),
+                            Operation::Move => engine.move_file(&job.source, &job.dest),
+                        }
+                    };
+                    match &res {
+                        Ok(()) => ok.fetch_add(1, Ordering::Relaxed),
+                        Err(_) => failed.fetch_add(1, Ordering::Relaxed),
+                    };
+                    on_progress(Progress {
+                        index: i,
+                        done: done.fetch_add(1, Ordering::Relaxed) + 1,
+                        total,
+                        source: job.source.clone(),
+                        error: res.err(),
+                    });
+                }
             });
         }
     });
 
     let ok = ok.into_inner();
     let failed = failed.into_inner();
-    Summary { ok, failed, cancelled: total - ok - failed }
+    Summary {
+        ok,
+        failed,
+        cancelled: total - ok - failed,
+    }
 }
 
 fn rename_only(src: &Path, dst: &Path) -> Result<(), String> {
@@ -155,7 +161,11 @@ mod tests {
         let b = root.path().join("out/deep/b.txt");
         let c = root.path().join("moved/c.txt");
 
-        let jobs = vec![Job { source: a.clone(), dest: b.clone(), rename_only: false }];
+        let jobs = vec![Job {
+            source: a.clone(),
+            dest: b.clone(),
+            rename_only: false,
+        }];
         let never = AtomicBool::new(false);
         let s = run(&jobs, Operation::Copy, &Native, 4, &never, &|_| {});
         assert_eq!((s.ok, s.failed), (1, 0));
@@ -163,7 +173,11 @@ mod tests {
         let mt = FileTime::from_last_modification_time(&fs::metadata(&b).unwrap());
         assert_eq!(mt.unix_seconds(), 1_500_000_000);
 
-        let jobs = vec![Job { source: b.clone(), dest: c.clone(), rename_only: true }];
+        let jobs = vec![Job {
+            source: b.clone(),
+            dest: c.clone(),
+            rename_only: true,
+        }];
         let s = run(&jobs, Operation::Move, &Native, 1, &never, &|_| {});
         assert_eq!(s.ok, 1);
         assert!(!b.exists() && c.exists());
@@ -173,7 +187,11 @@ mod tests {
     fn rename_only_never_falls_back_to_copy() {
         let root = tempfile::tempdir().unwrap();
         let missing = root.path().join("missing.txt");
-        let jobs = vec![Job { source: missing, dest: root.path().join("out.txt"), rename_only: true }];
+        let jobs = vec![Job {
+            source: missing,
+            dest: root.path().join("out.txt"),
+            rename_only: true,
+        }];
         let never = AtomicBool::new(false);
         let s = run(&jobs, Operation::Move, &Native, 1, &never, &|p| {
             assert!(p.error.unwrap().contains("not copying instead"));
@@ -183,7 +201,11 @@ mod tests {
 
     #[test]
     fn cancel_stops_before_starting() {
-        let jobs = vec![Job { source: "x".into(), dest: "y".into(), rename_only: false }];
+        let jobs = vec![Job {
+            source: "x".into(),
+            dest: "y".into(),
+            rename_only: false,
+        }];
         let cancel = AtomicBool::new(true);
         let s = run(&jobs, Operation::Copy, &Native, 1, &cancel, &|_| {});
         assert_eq!(s.cancelled, 1);

@@ -22,16 +22,36 @@ fn main() {
     for w in guard::check_paths(&sources, Some(&target), operation, false) {
         println!("[{:?}] {}: {}", w.level, w.code, w.message);
     }
-    let opts = PlanOptions { operation, ..Default::default() };
+    let opts = PlanOptions {
+        operation,
+        ..Default::default()
+    };
     let plan = planner::build_plan(&sources, &target, &opts);
-    let skip = plan.items.iter().filter(|i| matches!(i.action, Action::Skip { .. })).count();
+    let skip = plan
+        .items
+        .iter()
+        .filter(|i| matches!(i.action, Action::Skip { .. }))
+        .count();
     let renames = plan.items.iter().filter(|i| i.rename_only).count();
-    println!("== plan: {} items, {} skipped, {} rename-only, {} errors ==", plan.items.len(), skip, renames, plan.errors.len());
+    println!(
+        "== plan: {} items, {} skipped, {} rename-only, {} errors ==",
+        plan.items.len(),
+        skip,
+        renames,
+        plan.errors.len()
+    );
     for w in &plan.warnings {
         println!("[{:?}] {}: {}", w.level, w.code, w.message);
     }
     if let Some(dir) = std::env::var_os("PFC_LOG_DIR") {
-        match job::write_preview_log(PathBuf::from(dir).as_path(), &sources, &target, &opts, &plan, chrono::Local::now()) {
+        match job::write_preview_log(
+            PathBuf::from(dir).as_path(),
+            &sources,
+            &target,
+            &opts,
+            &plan,
+            chrono::Local::now(),
+        ) {
             Ok(p) => println!("preview log: {}", p.display()),
             Err(e) => println!("log error: {e}"),
         }

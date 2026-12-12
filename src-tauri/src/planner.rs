@@ -15,7 +15,12 @@ pub fn build_plan(sources: &[PathBuf], target_dir: &Path, opts: &PlanOptions) ->
 }
 
 /// `roots` says which cloud sync root a folder is in (injectable for tests).
-pub fn build_plan_with(sources: &[PathBuf], target_dir: &Path, opts: &PlanOptions, roots: RootFn) -> Plan {
+pub fn build_plan_with(
+    sources: &[PathBuf],
+    target_dir: &Path,
+    opts: &PlanOptions,
+    roots: RootFn,
+) -> Plan {
     let mut plan = Plan::default();
 
     for s in sources {
@@ -28,11 +33,12 @@ pub fn build_plan_with(sources: &[PathBuf], target_dir: &Path, opts: &PlanOption
             return plan;
         }
     }
-    if let Ok(st) = crate::meta::stat(target_dir) {
-        if st.kind != Kind::Dir {
-            plan.errors.push(format!("Target {} is not a folder.", target_dir.display()));
-            return plan;
-        }
+    if let Ok(st) = crate::meta::stat(target_dir)
+        && st.kind != Kind::Dir
+    {
+        plan.errors
+            .push(format!("Target {} is not a folder.", target_dir.display()));
+        return plan;
     }
 
     let scanned = scan::expand_sources(sources);
@@ -63,9 +69,13 @@ pub fn build_plan_with(sources: &[PathBuf], target_dir: &Path, opts: &PlanOption
             && same_root(&f.abs_path, target_root.as_ref(), roots, &mut root_cache);
 
         let action = if f.abs_path == dest {
-            Action::Skip { reason: "source and target are the same file".into() }
+            Action::Skip {
+                reason: "source and target are the same file".into(),
+            }
         } else if !seen.insert(dest_key(&dest)) {
-            Action::Skip { reason: "another source file has the same target path".into() }
+            Action::Skip {
+                reason: "another source file has the same target path".into(),
+            }
         } else if f.icloud_stub {
             Action::Skip {
                 reason: "iCloud file not downloaded (older macOS); choose \"Download Now\" in Finder first".into(),
@@ -109,7 +119,9 @@ fn same_root(
 ) -> bool {
     let Some(tr) = target_root else { return false };
     let parent = src_file.parent().unwrap_or(Path::new("")).to_path_buf();
-    let sr = cache.entry(parent.clone()).or_insert_with(|| roots(&parent));
+    let sr = cache
+        .entry(parent.clone())
+        .or_insert_with(|| roots(&parent));
     sr.as_ref().is_some_and(|sr| sr.id == tr.id)
 }
 
@@ -117,7 +129,11 @@ fn same_root(
 /// the same name (case-insensitive on Windows and macOS).
 fn dest_key(p: &Path) -> String {
     let s = p.to_string_lossy();
-    if cfg!(any(windows, target_os = "macos")) { s.to_lowercase() } else { s.into_owned() }
+    if cfg!(any(windows, target_os = "macos")) {
+        s.to_lowercase()
+    } else {
+        s.into_owned()
+    }
 }
 
 #[cfg(test)]
@@ -141,21 +157,45 @@ mod tests {
         fs::write(dst.join("Photos/2024/smaller.jpg"), b"123").unwrap();
         fs::write(src.join("loose.txt"), b"x").unwrap();
         fs::write(dst.join("loose.txt"), b"x").unwrap();
-        set_file_mtime(src.join("loose.txt"), FileTime::from_unix_time(2_000_000, 0)).unwrap();
-        set_file_mtime(dst.join("loose.txt"), FileTime::from_unix_time(1_000_000, 0)).unwrap();
+        set_file_mtime(
+            src.join("loose.txt"),
+            FileTime::from_unix_time(2_000_000, 0),
+        )
+        .unwrap();
+        set_file_mtime(
+            dst.join("loose.txt"),
+            FileTime::from_unix_time(1_000_000, 0),
+        )
+        .unwrap();
 
         let sources = vec![src.join("Photos"), src.join("loose.txt")];
 
-        let opts = PlanOptions { rule: OverwriteRule::ReplaceSmaller, ..Default::default() };
+        let opts = PlanOptions {
+            rule: OverwriteRule::ReplaceSmaller,
+            ..Default::default()
+        };
         let plan = build_plan(&sources, &dst, &opts);
         assert!(plan.errors.is_empty(), "{:?}", plan.errors);
-        let action = |rel: &str| plan.items.iter().find(|i| i.rel == rel).unwrap().action.clone();
+        let action = |rel: &str| {
+            plan.items
+                .iter()
+                .find(|i| i.rel == rel)
+                .unwrap()
+                .action
+                .clone()
+        };
         assert_eq!(action("Photos/2024/new.jpg"), Action::Create);
         assert_eq!(action("Photos/2024/bigger.jpg"), Action::Overwrite);
-        assert!(matches!(action("Photos/2024/smaller.jpg"), Action::Skip { .. }));
+        assert!(matches!(
+            action("Photos/2024/smaller.jpg"),
+            Action::Skip { .. }
+        ));
         assert!(matches!(action("loose.txt"), Action::Skip { .. }));
 
-        let opts = PlanOptions { rule: OverwriteRule::ReplaceOlder, ..Default::default() };
+        let opts = PlanOptions {
+            rule: OverwriteRule::ReplaceOlder,
+            ..Default::default()
+        };
         let plan = build_plan(&sources, &dst, &opts);
         let loose = plan.items.iter().find(|i| i.rel == "loose.txt").unwrap();
         assert_eq!(loose.action, Action::Overwrite);
@@ -164,7 +204,11 @@ mod tests {
     #[test]
     fn target_inside_source_is_rejected() {
         let root = tempfile::tempdir().unwrap();
-        let plan = build_plan(&[root.path().to_path_buf()], &root.path().join("x"), &PlanOptions::default());
+        let plan = build_plan(
+            &[root.path().to_path_buf()],
+            &root.path().join("x"),
+            &PlanOptions::default(),
+        );
         assert!(plan.items.is_empty());
         assert_eq!(plan.errors.len(), 1);
     }
@@ -176,7 +220,10 @@ mod tests {
             fs::create_dir_all(root.path().join(d)).unwrap();
             fs::write(root.path().join(d).join("Same.txt"), b"1").unwrap();
         }
-        let sources = vec![root.path().join("a/Same.txt"), root.path().join("b/Same.txt")];
+        let sources = vec![
+            root.path().join("a/Same.txt"),
+            root.path().join("b/Same.txt"),
+        ];
         let plan = build_plan(&sources, &root.path().join("out"), &PlanOptions::default());
         assert_eq!(plan.items[0].action, Action::Create);
         assert!(matches!(plan.items[1].action, Action::Skip { .. }));
@@ -193,25 +240,65 @@ mod tests {
         fs::write(src.join(".Cloud.pdf.icloud"), b"plist").unwrap();
         fs::write(src.join("Local.pdf"), b"pdf").unwrap();
         fs::write(dst.join(".Local.pdf.icloud"), b"plist").unwrap();
-        let opts = PlanOptions { rule: OverwriteRule::Always, list_threshold: 1, ..Default::default() };
-        let plan = build_plan(&[src.join(".Cloud.pdf.icloud"), src.join("Local.pdf")], &dst, &opts);
+        let opts = PlanOptions {
+            rule: OverwriteRule::Always,
+            list_threshold: 1,
+            ..Default::default()
+        };
+        let plan = build_plan(
+            &[src.join(".Cloud.pdf.icloud"), src.join("Local.pdf")],
+            &dst,
+            &opts,
+        );
         let cloud = plan.items.iter().find(|i| i.rel == "Cloud.pdf").unwrap();
         assert!(cloud.icloud_stub && matches!(cloud.action, Action::Skip { .. }));
         let local = plan.items.iter().find(|i| i.rel == "Local.pdf").unwrap();
-        assert!(matches!(local.action, Action::Skip { .. }), "target stand-in must block overwrite");
+        assert!(
+            matches!(local.action, Action::Skip { .. }),
+            "target stand-in must block overwrite"
+        );
     }
 
     #[test]
     fn same_root_compares_root_ids() {
         let fake = |p: &Path| -> Option<SyncRoot> {
-            let id = if p.starts_with("/dropbox") { "D" } else if p.starts_with("/onedrive") { "O" } else { return None };
-            Some(SyncRoot { id: id.into(), provider: id.into() })
+            let id = if p.starts_with("/dropbox") {
+                "D"
+            } else if p.starts_with("/onedrive") {
+                "O"
+            } else {
+                return None;
+            };
+            Some(SyncRoot {
+                id: id.into(),
+                provider: id.into(),
+            })
         };
         let d = fake(Path::new("/dropbox/x"));
         let mut cache = HashMap::new();
-        assert!(same_root(Path::new("/dropbox/a/f.txt"), d.as_ref(), &fake, &mut cache));
-        assert!(!same_root(Path::new("/onedrive/a/f.txt"), d.as_ref(), &fake, &mut cache));
-        assert!(!same_root(Path::new("/local/f.txt"), d.as_ref(), &fake, &mut cache));
-        assert!(!same_root(Path::new("/dropbox/a/f.txt"), None, &fake, &mut cache));
+        assert!(same_root(
+            Path::new("/dropbox/a/f.txt"),
+            d.as_ref(),
+            &fake,
+            &mut cache
+        ));
+        assert!(!same_root(
+            Path::new("/onedrive/a/f.txt"),
+            d.as_ref(),
+            &fake,
+            &mut cache
+        ));
+        assert!(!same_root(
+            Path::new("/local/f.txt"),
+            d.as_ref(),
+            &fake,
+            &mut cache
+        ));
+        assert!(!same_root(
+            Path::new("/dropbox/a/f.txt"),
+            None,
+            &fake,
+            &mut cache
+        ));
     }
 }

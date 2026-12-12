@@ -60,7 +60,11 @@ pub struct Warning {
 
 impl Warning {
     pub fn new(level: Level, code: &'static str, message: String) -> Self {
-        Self { level, code, message }
+        Self {
+            level,
+            code,
+            message,
+        }
     }
 }
 
@@ -136,7 +140,9 @@ pub enum Action {
     Create,
     /// The target exists and the rule says overwrite it.
     Overwrite,
-    Skip { reason: String },
+    Skip {
+        reason: String,
+    },
 }
 
 #[derive(Debug, Clone, Serialize)]

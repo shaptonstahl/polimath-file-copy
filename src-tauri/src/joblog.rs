@@ -40,7 +40,12 @@ impl ItemResult {
         match self {
             Self::NotRun => "not run (preview)".into(),
             Self::Skipped => "skipped".into(),
-            Self::Done => if op == Operation::Move { "moved" } else { "copied" }.into(),
+            Self::Done => if op == Operation::Move {
+                "moved"
+            } else {
+                "copied"
+            }
+            .into(),
             Self::Failed(e) => format!("FAILED: {e}"),
             Self::NotAttempted => "not attempted (job stopped)".into(),
         }
@@ -59,14 +64,19 @@ pub struct JobInfo<'a> {
     pub os: String,
 }
 
-pub const PREVIEW_BANNER: &str = "PREVIEW ONLY - no files were copied, moved, overwritten or deleted.";
+pub const PREVIEW_BANNER: &str =
+    "PREVIEW ONLY - no files were copied, moved, overwritten or deleted.";
 
 pub fn file_name(started: DateTime<Local>, op: Operation, mode: Mode) -> String {
     format!(
         "polimath-file-copy_{}_{}{}.log",
         started.format("%Y-%m-%d_%H%M%S"),
         op_name(op),
-        if mode == Mode::Preview { "_preview" } else { "" }
+        if mode == Mode::Preview {
+            "_preview"
+        } else {
+            ""
+        }
     )
 }
 
@@ -110,15 +120,32 @@ fn write_header(w: &mut impl Write, info: &JobInfo) -> io::Result<()> {
     writeln!(w, "# Polimath File Copy job log")?;
     match info.mode {
         Mode::Preview => writeln!(w, "# Mode: {PREVIEW_BANNER}")?,
-        Mode::Run => writeln!(w, "# Mode: RUN - files were {}.", if o.operation == Operation::Move { "moved" } else { "copied" })?,
+        Mode::Run => writeln!(
+            w,
+            "# Mode: RUN - files were {}.",
+            if o.operation == Operation::Move {
+                "moved"
+            } else {
+                "copied"
+            }
+        )?,
     }
     writeln!(w, "# App version: {}", env!("CARGO_PKG_VERSION"))?;
     writeln!(w, "# OS: {}", info.os)?;
-    writeln!(w, "# Started: {}", info.started.to_rfc3339_opts(chrono::SecondsFormat::Secs, false))?;
+    writeln!(
+        w,
+        "# Started: {}",
+        info.started
+            .to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+    )?;
     writeln!(w, "# Operation: {}", op_name(o.operation))?;
     writeln!(w, "# If target exists: {}", o.rule.label())?;
     writeln!(w, "# Time tolerance: {} s", o.tolerance_ms as f64 / 1000.0)?;
-    writeln!(w, "# Skip cloud-only sources: {}", yes_no(o.skip_cloud_only))?;
+    writeln!(
+        w,
+        "# Skip cloud-only sources: {}",
+        yes_no(o.skip_cloud_only)
+    )?;
     if let Some(e) = info.engine {
         writeln!(w, "# Engine: {e}")?;
     }
@@ -167,7 +194,11 @@ fn row(i: usize, it: &PlanItem, result: &ItemResult, op: Operation) -> String {
         Action::Overwrite => ("overwrite", ""),
         Action::Skip { reason } => ("skip", reason.as_str()),
     };
-    let src_size = if it.icloud_stub { "unknown".to_string() } else { it.src.size.to_string() };
+    let src_size = if it.icloud_stub {
+        "unknown".to_string()
+    } else {
+        it.src.size.to_string()
+    };
     let dst = |f: fn(&FileMeta) -> String| it.dst.as_ref().map(f).unwrap_or_default();
     [
         (i + 1).to_string(),
@@ -208,7 +239,11 @@ pub fn write_body(
         }
     }
     let l = &plan.lookup;
-    writeln!(w, "# Plan: {} files: {create} new, {overwrite} overwrite, {skip} skip", plan.items.len())?;
+    writeln!(
+        w,
+        "# Plan: {} files: {create} new, {overwrite} overwrite, {skip} skip",
+        plan.items.len()
+    )?;
     writeln!(
         w,
         "# Target check: {} folders listed, {} files looked up, {} folders new",
@@ -231,8 +266,16 @@ pub fn write_body(
     }
     let ended = Local::now();
     writeln!(w, "#")?;
-    writeln!(w, "# Finished: {}", ended.to_rfc3339_opts(chrono::SecondsFormat::Secs, false))?;
-    writeln!(w, "# Duration: {:.1} s", (ended - started).num_milliseconds() as f64 / 1000.0)?;
+    writeln!(
+        w,
+        "# Finished: {}",
+        ended.to_rfc3339_opts(chrono::SecondsFormat::Secs, false)
+    )?;
+    writeln!(
+        w,
+        "# Duration: {:.1} s",
+        (ended - started).num_milliseconds() as f64 / 1000.0
+    )?;
     writeln!(w, "# Result: {}", field(outcome))?;
     if results.is_none() {
         writeln!(w, "# {PREVIEW_BANNER}")?;
@@ -250,7 +293,11 @@ mod tests {
             source: PathBuf::from("/src").join(rel),
             dest: PathBuf::from("/dst").join(rel),
             rel: rel.into(),
-            src: FileMeta { size: 10, mtime_ms: 1_700_000_000_000, cloud_only: false },
+            src: FileMeta {
+                size: 10,
+                mtime_ms: 1_700_000_000_000,
+                cloud_only: false,
+            },
             dst: None,
             action,
             rename_only: false,
@@ -262,7 +309,12 @@ mod tests {
         Plan {
             items: vec![
                 item("a.txt", Action::Create),
-                item("tab\there.txt", Action::Skip { reason: "target exists".into() }),
+                item(
+                    "tab\there.txt",
+                    Action::Skip {
+                        reason: "target exists".into(),
+                    },
+                ),
             ],
             ..Default::default()
         }
@@ -285,10 +337,21 @@ mod tests {
     fn preview_log_is_marked_at_top_bottom_and_in_name() {
         let d = tempfile::tempdir().unwrap();
         let sources = vec![PathBuf::from("/src")];
-        let opts = PlanOptions { rule: OverwriteRule::ReplaceOlder, ..Default::default() };
+        let opts = PlanOptions {
+            rule: OverwriteRule::ReplaceOlder,
+            ..Default::default()
+        };
         let inf = info(Mode::Preview, &sources, &opts);
         let (path, file) = create(&d.path().join("logs"), &inf).unwrap();
-        write_body(&file, &plan(), opts.operation, None, inf.started, "PREVIEW ONLY - 1 would be copied").unwrap();
+        write_body(
+            &file,
+            &plan(),
+            opts.operation,
+            None,
+            inf.started,
+            "PREVIEW ONLY - 1 would be copied",
+        )
+        .unwrap();
         let name = path.file_name().unwrap().to_string_lossy().into_owned();
         assert!(name.ends_with("_copy_preview.log"), "{name}");
         let text = fs::read_to_string(&path).unwrap();
@@ -297,7 +360,10 @@ mod tests {
         assert!(lines.last().unwrap().contains("PREVIEW ONLY"));
         let rows: Vec<&&str> = lines.iter().filter(|l| !l.starts_with('#')).collect();
         assert_eq!(rows.len(), 3, "header row + 2 items");
-        assert!(rows.iter().all(|r| r.split('\t').count() == COLUMNS.len()), "tabs in names are escaped");
+        assert!(
+            rows.iter().all(|r| r.split('\t').count() == COLUMNS.len()),
+            "tabs in names are escaped"
+        );
         assert!(rows[1].contains("not run (preview)"));
         assert!(text.contains("# If target exists: replace older"));
     }
@@ -306,14 +372,25 @@ mod tests {
     fn run_log_records_results_and_never_overwrites() {
         let d = tempfile::tempdir().unwrap();
         let sources = vec![PathBuf::from("/src")];
-        let opts = PlanOptions { operation: Operation::Move, ..Default::default() };
+        let opts = PlanOptions {
+            operation: Operation::Move,
+            ..Default::default()
+        };
         let inf = info(Mode::Run, &sources, &opts);
         let (p1, f1) = create(d.path(), &inf).unwrap();
         let (p2, _f2) = create(d.path(), &inf).unwrap();
         assert_ne!(p1, p2, "same second, distinct files");
         assert!(!p1.to_string_lossy().contains("preview"));
         let results = vec![ItemResult::Failed("disk full".into()), ItemResult::Skipped];
-        write_body(&f1, &plan(), opts.operation, Some(&results), inf.started, "FAILED - 0 of 1 moved").unwrap();
+        write_body(
+            &f1,
+            &plan(),
+            opts.operation,
+            Some(&results),
+            inf.started,
+            "FAILED - 0 of 1 moved",
+        )
+        .unwrap();
         let text = fs::read_to_string(&p1).unwrap();
         assert!(text.contains("# Mode: RUN - files were moved."));
         assert!(text.contains("FAILED: disk full"));
